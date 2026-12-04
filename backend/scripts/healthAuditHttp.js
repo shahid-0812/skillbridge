@@ -185,7 +185,7 @@ function report(name, passed, detail) {
   const realLabStart = await req(`${BASE}/api/real-labs/start`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ skill: "Linux Administration", difficulty: "Basic" }),
+    body: JSON.stringify({ skill: "Linux Administration", difficulty: "Beginner" }),
     timeoutMs: 12000,
   });
   report(
@@ -200,7 +200,7 @@ function report(name, passed, detail) {
     timeoutMs: 180000,
     body: JSON.stringify({
       skill: "Linux Administration",
-      difficulty: "Basic",
+      difficulty: "Beginner",
       competencies: [
         { name: "Navigate and manage Linux filesystems" },
         { name: "Manage processes and basic services" },

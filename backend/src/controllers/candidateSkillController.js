@@ -42,7 +42,7 @@ const addMySkill = async (req, res, next) => {
     }
 
     if (
-      !["Basic", "Intermediate", "Advanced"].includes(
+      !["Beginner", "Intermediate", "Advanced"].includes(
         claimed_level
       )
     ) {
@@ -96,7 +96,7 @@ const updateMySkill = async (req, res, next) => {
     }
 
     if (
-      !["Basic", "Intermediate", "Advanced"].includes(
+      !["Beginner", "Intermediate", "Advanced"].includes(
         claimed_level
       )
     ) {

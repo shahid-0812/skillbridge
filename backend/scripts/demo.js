@@ -16,7 +16,7 @@ const skills = [
   [30, "Jenkins"]
 ].map(([id, name]) => ({ id, name }));
 
-const levels = ["Basic", "Intermediate", "Advanced"];
+const levels = ["Beginner", "Intermediate", "Advanced"];
 
 async function request(path, options = {}) {
   const r = await fetch(`${BASE_URL}${path}`, options);

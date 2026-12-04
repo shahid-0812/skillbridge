@@ -200,7 +200,7 @@ function planEnvironment({
 
   return {
     skill: skill || "Unknown",
-    difficulty: difficulty || "Basic",
+    difficulty: difficulty || "Beginner",
 
     environmentProfile: resolved.profileName,
 

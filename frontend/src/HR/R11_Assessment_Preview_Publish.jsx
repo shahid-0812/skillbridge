@@ -413,6 +413,35 @@ export default function R11_Assessment_Preview_Publish() {
                       );
                     })}
                   </div>
+                  <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+                    <p className="font-bold">
+                      <i
+                        className="fa-solid fa-circle-check mr-2"
+                        aria-hidden="true"
+                      />
+                      HR answer key
+                    </p>
+                    <p className="mt-1">
+                      Correct option:{" "}
+                      <strong>
+                        {currentQuestion?.correct_option ||
+                          currentQuestion?.correctOption ||
+                          "Not returned by the server"}
+                      </strong>
+                      {(() => {
+                        const answerKey =
+                          currentQuestion?.correct_option ||
+                          currentQuestion?.correctOption;
+                        return answerKey
+                          ? ` — ${formatOption(currentQuestion, answerKey)}`
+                          : "";
+                      })()}
+                    </p>
+                    <p className="mt-1 text-xs text-emerald-800">
+                      This answer key is shown in the HR workspace for review.
+                      Confirm the answer is factually correct before publishing.
+                    </p>
+                  </div>
                   <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-5">
                     <span className="text-xs text-slate-500">
                       {currentQuestion?.marks ?? 1} mark(s)

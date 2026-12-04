@@ -1,40 +1,37 @@
-
 const API_BASE_URL =
-    import.meta.env.VITE_API_URL || "https://skillbridge-adca.onrender.com";
+  import.meta.env.VITE_API_URL ||
+  "https://skillbridge-adca.onrender.com" ||
+  "http://localhost:5000";
 
 const apiRequest = async (endpoint, options = {}) => {
-    const token = localStorage.getItem("token");
+  const token = localStorage.getItem("token");
 
-    const headers = {
-        "Content-Type": "application/json",
-        ...options.headers,
-    };
+  const headers = {
+    "Content-Type": "application/json",
+    ...options.headers,
+  };
 
-    if (token) {
-        headers.Authorization = `Bearer ${token}`;
-    }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
 
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-        ...options,
-        headers,
-    });
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    headers,
+  });
 
-    const data = await response.json();
+  const data = await response.json();
 
-    console.log("API response:", {
-        status: response.status,
-        data,
-    });
+  console.log("API response:", {
+    status: response.status,
+    data,
+  });
 
-    if (!response.ok) {
-        throw new Error(
-            data.message ||
-            data.error ||
-            "Something went wrong"
-        );
-    }
+  if (!response.ok) {
+    throw new Error(data.message || data.error || "Something went wrong");
+  }
 
-    return data;
+  return data;
 };
-
+export { API_BASE_URL };
 export default apiRequest;

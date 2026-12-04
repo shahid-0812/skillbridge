@@ -1,558 +1,594 @@
-import React from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import React, { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import SecondaryButton from "../Components/SecondaryButton";
+import PrimaryButton from "../Components/PrimaryButton";
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
+const getLevelFromScore = (score) => {
+  if (score >= 85) return "Advanced";
+  if (score >= 70) return "Intermediate";
+  return "Beginner";
+};
+
+const formatScore = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(0, Math.min(100, number)) : 0;
+};
 
 const C8_Skill_DNA = () => {
-    const navigate = useNavigate();
-    const location = useLocation();
+  const navigate = useNavigate();
+  const [skills, setSkills] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-    /*
-     * ============================================================
-     * BACKEND INTEGRATION
-     * ============================================================
-     *
-     * Later the backend will provide:
-     * - overall Skill DNA score
-     * - verified skills
-     * - skill levels
-     * - assessment performance
-     * - practical task history
-     * - career fit
-     * - strengths
-     * - growth areas
-     *
-     * For now these values are FRONTEND PREVIEW DATA ONLY.
-     */
+  const loadSkillDNA = async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-    const skillDNA = location.state?.skillDNA || {
-        overallScore: 84,
-        level: "Advanced",
-        percentile: 28,
-        improvement: 12,
+      const token = localStorage.getItem("token");
+      if (!token) {
+        throw new Error(
+          "Your login session was not found. Please sign in again.",
+        );
+      }
 
-        verifiedSkills: 6,
-        practicalTasks: 12,
-        handsOnTime: "7h 24m",
-        successRate: 92,
+      const response = await fetch(`${API_BASE_URL}/api/candidates/me/skills`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
 
-        commandsExecuted: 145,
-        scenariosSolved: 8,
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(
+          data.message || data.error || "Could not load your skills.",
+        );
+      }
 
-        careerFit: 88,
-        careerRole: "DevOps Engineer",
+      const candidateSkills = data.data?.skills;
+      if (!Array.isArray(candidateSkills)) {
+        throw new Error(
+          "The backend response did not contain a valid skills list.",
+        );
+      }
 
-        verificationStatus: "Integrity Verified",
+      setSkills(candidateSkills);
+    } catch (err) {
+      console.error("Failed to load Skill DNA:", err);
+      setError(err.message || "Failed to load Skill DNA.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-        strengths: [
-            {
-                name: "Problem solving",
-                score: 91,
-            },
-            {
-                name: "Command proficiency",
-                score: 88,
-            },
-            {
-                name: "System recovery",
-                score: 93,
-            },
-        ],
+  useEffect(() => {
+    loadSkillDNA();
+  }, []);
 
-        growthAreas: [
-            {
-                name: "Networking concepts",
-                score: 68,
-            },
-            {
-                name: "Shell scripting",
-                score: 75,
-            },
-            {
-                name: "CI/CD automation",
-                score: 79,
-            },
-        ],
-    };
+  const verifiedSkills = useMemo(
+    () =>
+      skills
+        .filter(
+          (skill) =>
+            String(skill.verification_status || "").toLowerCase() ===
+              "verified" &&
+            skill.verified_score !== null &&
+            skill.verified_score !== undefined,
+        )
+        .map((skill) => ({
+          ...skill,
+          score: formatScore(skill.verified_score),
+          name: skill.skill_name || "Unnamed skill",
+          level: skill.verified_level || "Verified",
+        }))
+        .sort((a, b) => b.score - a.score),
+    [skills],
+  );
 
-    const topSkills = [
-        {
-            name: "Linux",
-            score: 91,
-            level: "Expert",
-        },
-        {
-            name: "Git",
-            score: 87,
-            level: "Expert",
-        },
-        {
-            name: "Docker",
-            score: 82,
-            level: "Expert",
-        },
-        {
-            name: "CI/CD",
-            score: 79,
-            level: "Advanced",
-        },
-        {
-            name: "Shell Scripting",
-            score: 75,
-            level: "Advanced",
-        },
-        {
-            name: "Networking",
-            score: 68,
-            level: "Intermediate",
-        },
-    ];
+  // A score is saved by the backend when an assessment is submitted,
+  // even when the candidate does not reach the 70% passing score.
+  const completedSkills = skills
+    .filter(
+      (skill) =>
+        skill.verified_score !== null && skill.verified_score !== undefined,
+    )
+    .map((skill) => ({
+      ...skill,
+      score: formatScore(skill.verified_score),
+      name: skill.skill_name || "Unnamed skill",
+      level:
+        skill.verified_level || skill.claimed_level || "Level not verified",
+      isVerified:
+        String(skill.verification_status || "").toLowerCase() === "verified",
+    }))
+    .sort((a, b) => b.score - a.score);
 
-    const downloadReport = () => {
-        /*
-         * Later this will call the backend report-generation API.
-         */
+  const completedNotPassedSkills = completedSkills.filter(
+    (skill) => !skill.isVerified,
+  );
 
-        const report = `
-SKILLVERIFY — SKILL DNA REPORT
-================================
+  const notAttemptedSkills = skills.filter(
+    (skill) =>
+      skill.verified_score === null || skill.verified_score === undefined,
+  );
 
-Overall Skill DNA Score: ${skillDNA.overallScore}%
-Level: ${skillDNA.level}
+  const averageScore = completedSkills.length
+    ? Math.round(
+        completedSkills.reduce((total, skill) => total + skill.score, 0) /
+          completedSkills.length,
+      )
+    : 0;
 
-Verified Skills: ${skillDNA.verifiedSkills}
-Practical Tasks Completed: ${skillDNA.practicalTasks}
-Hands-on Time: ${skillDNA.handsOnTime}
-Success Rate: ${skillDNA.successRate}%
+  const overallLevel = verifiedSkills.length
+    ? getLevelFromScore(
+        Math.round(
+          verifiedSkills.reduce((total, skill) => total + skill.score, 0) /
+            verifiedSkills.length,
+        ),
+      )
+    : "Not yet verified";
 
-Career Fit:
-${skillDNA.careerRole} — ${skillDNA.careerFit}%
+  const growthSkills = [
+    ...completedNotPassedSkills.map((skill) => ({
+      name: skill.name,
+      score: skill.score,
+      status: `Assessment completed — not passed. ${70}% required to verify.`,
+      claimedLevel: skill.claimed_level || "Not selected",
+    })),
+    ...notAttemptedSkills.map((skill) => ({
+      name: skill.skill_name || "Unnamed skill",
+      score: null,
+      status: "Not attempted — complete the assessment to get a score.",
+      claimedLevel: skill.claimed_level || "Not selected",
+    })),
+  ];
 
-VERIFIED SKILLS
-----------------
-${topSkills
-                .map(
-                    (skill) =>
-                        `${skill.name}: ${skill.score}% — ${skill.level}`
-                )
-                .join("\n")}
+  const strengths = verifiedSkills
+    .filter((skill) => skill.score >= 70)
+    .slice(0, 4);
+  const topSkills = completedSkills.slice(0, 8);
+  const verificationRate = skills.length
+    ? Math.round((verifiedSkills.length / skills.length) * 100)
+    : 0;
+  const assessmentCompletionRate = skills.length
+    ? Math.round((completedSkills.length / skills.length) * 100)
+    : 0;
 
-Verification Status:
-${skillDNA.verificationStatus}
+  const downloadReport = () => {
+    const report = [
+      "SKILLVERIFY — SKILL DNA REPORT",
+      "================================",
+      `Overall assessment score (average of completed assessments): ${averageScore}%`,
+      `Overall level: ${overallLevel}`,
+      `Skills selected: ${skills.length}`,
+      `Verified skills: ${verifiedSkills.length}`,
+      `Completed assessments: ${completedSkills.length}`,
+      `Assessments not yet attempted: ${notAttemptedSkills.length}`,
+      `Completed but not passed: ${completedNotPassedSkills.length}`,
+      `Verification rate: ${verificationRate}%`,
+      "",
+      "VERIFIED SKILLS",
+      "---------------",
+      ...(verifiedSkills.length
+        ? verifiedSkills.map(
+            (skill) => `${skill.name}: ${skill.score}% — ${skill.level}`,
+          )
+        : ["No verified skills yet."]),
+      "",
+      "ASSESSMENT STATUS / SKILLS TO WORK ON",
+      "-------------------------------------",
+      ...(growthSkills.length
+        ? growthSkills.map(
+            (skill) =>
+              `${skill.name}: ${
+                skill.score === null ? "No assessment score" : `${skill.score}%`
+              } — ${skill.status}`,
+          )
+        : ["No additional growth data available."]),
+      "",
+      "Note: Practical task history, hands-on time, command counts, career fit,",
+      "candidate percentile, and score improvement are not provided by the current skills API.",
+    ].join("\n");
 
-This report will be replaced by the official backend-generated
-Skill DNA report after system integration.
-`;
+    const blob = new Blob([report], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "Skill-DNA-Report.txt";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
-        const blob = new Blob([report], {
-            type: "text/plain",
-        });
+  const radarPoints = useMemo(() => {
+    if (!topSkills.length) return "";
+    const centerX = 180;
+    const centerY = 145;
+    const radius = 105;
+    return topSkills
+      .map((skill, index) => {
+        const angle = -Math.PI / 2 + (2 * Math.PI * index) / topSkills.length;
+        const distance = (skill.score / 100) * radius;
+        const x = centerX + Math.cos(angle) * distance;
+        const y = centerY + Math.sin(angle) * distance;
+        return `${x},${y}`;
+      })
+      .join(" ");
+  }, [topSkills]);
 
-        const url = URL.createObjectURL(blob);
+  const radarAxisPoints = useMemo(() => {
+    if (!topSkills.length) return [];
+    const centerX = 180;
+    const centerY = 145;
+    const radius = 105;
+    return topSkills.map((skill, index) => {
+      const angle = -Math.PI / 2 + (2 * Math.PI * index) / topSkills.length;
+      return {
+        name: skill.name,
+        score: skill.score,
+        x: centerX + Math.cos(angle) * radius,
+        y: centerY + Math.sin(angle) * radius,
+        labelX: centerX + Math.cos(angle) * 128,
+        labelY: centerY + Math.sin(angle) * 128,
+      };
+    });
+  }, [topSkills]);
 
-        const link = document.createElement("a");
-
-        link.href = url;
-        link.download = "Skill-DNA-Report.txt";
-
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-
-        URL.revokeObjectURL(url);
-    };
-
+  if (loading) {
     return (
-        <section className="min-h-screen pt-7 px-8 pb-11 bg-slate-50">
-            <div className="w-full max-w-screen-2xl mx-auto">
-
-                {/* HEADER */}
-                <header className="flex justify-between items-start gap-5 mb-6">
-
-                    <div className="flex items-start gap-3.5">
-                        <div className="w-12 h-12 flex-shrink-0 grid place-items-center rounded-2xl text-white bg-gradient-to-br from-blue-600 to-indigo-500 shadow-lg">
-                            <i className="fa-solid fa-dna" />
-                        </div>
-
-                        <div>
-                            <h1 className="m-0 text-2xl font-extrabold leading-tight">Your Skill DNA</h1>
-                            <p className="mt-1.5 mb-0 text-slate-500 text-xs leading-relaxed">
-                                A verified, evidence-backed map of your technical
-                                strengths, capabilities and growth areas.
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex gap-2.5">
-                        <button type="button" className="btn btn-outline" onClick={downloadReport}>
-                            <i className="fa-solid fa-download" />
-                            Download report
-                        </button>
-
-                        <button
-                            type="button"
-                            className="btn btn-primary"
-                            onClick={() => navigate("/candidate/jobs")}
-                        >
-                            <i className="fa-solid fa-briefcase" />
-                            Browse jobs
-                        </button>
-                    </div>
-                </header>
-
-                {/* SUMMARY */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-
-                    {/* Overall Score */}
-                    <div className="border border-slate-200 rounded-2xl bg-white shadow-sm min-h-36 p-5">
-                        <div className="flex items-center gap-2 mb-4 text-xs font-extrabold">
-                            <i className="fa-solid fa-chart-line text-blue-600" />
-                            Overall Skill DNA
-                        </div>
-
-                        <div className="flex items-center gap-4">
-                            <div className="w-24 h-24 flex-shrink-0 relative grid place-items-center">
-                                <svg viewBox="0 0 92 92" className="absolute inset-0 w-full h-full -rotate-90">
-                                    <circle cx="46" cy="46" r="37" fill="none" className="stroke-slate-100" strokeWidth="9" />
-                                    <circle
-                                        cx="46"
-                                        cy="46"
-                                        r="37"
-                                        fill="none"
-                                        className="stroke-blue-600"
-                                        strokeWidth="9"
-                                        strokeLinecap="round"
-                                        strokeDasharray="232.5"
-                                        strokeDashoffset={232.5 - (232.5 * skillDNA.overallScore) / 100}
-                                    />
-                                </svg>
-
-                                <div className="relative z-10 text-center">
-                                    <div className="text-lg font-black text-slate-900">{skillDNA.overallScore}%</div>
-                                    <div className="text-slate-500 text-xs">Score</div>
-                                </div>
-                            </div>
-
-                            <div>
-                                <div className="text-sm font-extrabold">{skillDNA.level}</div>
-                                <div className="mt-1 text-slate-500 text-xs leading-snug">
-                                    Top {skillDNA.percentile}% of candidates in your target role.
-                                </div>
-                                <div className="inline-flex items-center gap-1.5 mt-2 text-green-700 text-xs font-extrabold">
-                                    <i className="fa-solid fa-arrow-up" />
-                                    {skillDNA.improvement}% since last assessment
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Verified Skills */}
-                    <div className="border border-slate-200 rounded-2xl bg-white shadow-sm min-h-36 p-5">
-                        <div className="flex items-center gap-2 mb-4 text-xs font-extrabold">
-                            <i className="fa-solid fa-shield-check text-blue-600" />
-                            Verified skills
-                        </div>
-
-                        <div className="text-2xl font-extrabold leading-none">{skillDNA.verifiedSkills}</div>
-                        <div className="mt-2 text-slate-500 text-xs">
-                            Skills verified through practical assessment
-                        </div>
-
-                        <span className="badge badge-green mt-10">
-                            <i className="fa-solid fa-circle-check" />
-                            Verified
-                        </span>
-                    </div>
-
-                    {/* Practical Work */}
-                    <div className="border border-slate-200 rounded-2xl bg-white shadow-sm min-h-36 p-5">
-                        <div className="flex items-center gap-2 mb-4 text-xs font-extrabold">
-                            <i className="fa-solid fa-terminal text-blue-600" />
-                            Practical experience
-                        </div>
-
-                        <div className="text-2xl font-extrabold leading-none">{skillDNA.practicalTasks}</div>
-                        <div className="mt-2 text-slate-500 text-xs">Practical tasks completed</div>
-
-                        <div className="inline-flex items-center gap-1.5 mt-2 text-green-700 text-xs font-extrabold">
-                            {skillDNA.handsOnTime} hands-on time
-                        </div>
-                    </div>
-
-                    {/* Success Rate */}
-                    <div className="border border-slate-200 rounded-2xl bg-white shadow-sm min-h-36 p-5">
-                        <div className="flex items-center gap-2 mb-4 text-xs font-extrabold">
-                            <i className="fa-solid fa-bullseye text-blue-600" />
-                            Success rate
-                        </div>
-
-                        <div className="text-2xl font-extrabold leading-none">{skillDNA.successRate}%</div>
-                        <div className="mt-2 text-slate-500 text-xs">Successful practical outcomes</div>
-
-                        <span className="badge badge-green mt-10">
-                            <i className="fa-solid fa-check" />
-                            Strong
-                        </span>
-                    </div>
-                </div>
-
-                {/* MAIN SECTION */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start mt-18">
-
-                    {/* RADAR */}
-                    <div className="lg:col-span-5 border border-slate-200 rounded-2xl bg-white shadow-sm p-5">
-                        <div className="flex justify-between items-center gap-4 mb-5">
-                            <h2 className="m-0 text-sm font-extrabold">Verified skills radar</h2>
-                            <span className="text-slate-500 text-xs">Evidence-backed capability profile</span>
-                        </div>
-
-                        <svg className="w-full h-72" viewBox="0 0 360 285">
-                            {/* Outer radar */}
-                            <g className="stroke-slate-200" fill="none">
-                                <polygon points="180,25 302,96 302,190 180,260 58,190 58,96" />
-                                <polygon points="180,65 268,116 268,170 180,220 92,170 92,116" />
-                                <polygon points="180,105 232,135 232,150 180,180 128,150 128,135" />
-                            </g>
-
-                            {/* Radar axes */}
-                            <g className="stroke-slate-200" strokeWidth="1">
-                                <line x1="180" y1="25" x2="180" y2="260" />
-                                <line x1="58" y1="96" x2="302" y2="190" />
-                                <line x1="58" y1="190" x2="302" y2="96" />
-                            </g>
-
-                            {/* Capability polygon */}
-                            <polygon
-                                points="180,40 284,105 270,182 180,235 92,175 75,103"
-                                className="fill-blue-600/15 stroke-blue-600"
-                                strokeWidth="2.5"
-                            />
-
-                            {/* Labels */}
-                            <g fontFamily="Poppins" fontSize="10" className="fill-slate-700" fontWeight="600">
-                                <text x="180" y="15" textAnchor="middle">
-                                    Linux 91%
-                                </text>
-                                <text x="308" y="92">
-                                    Git 87%
-                                </text>
-                                <text x="308" y="195">
-                                    Docker 82%
-                                </text>
-                                <text x="180" y="280" textAnchor="middle">
-                                    CI/CD 79%
-                                </text>
-                                <text x="52" y="195" textAnchor="end">
-                                    Networking 68%
-                                </text>
-                                <text x="52" y="92" textAnchor="end">
-                                    Scripting 75%
-                                </text>
-                            </g>
-                        </svg>
-                    </div>
-
-                    {/* TOP SKILLS */}
-                    <div className="lg:col-span-4 border border-slate-200 rounded-2xl bg-white shadow-sm p-5">
-                        <div className="flex justify-between items-center gap-4 mb-5">
-                            <h2 className="m-0 text-sm font-extrabold">Top verified skills</h2>
-                            <span className="text-slate-500 text-xs">6 skills</span>
-                        </div>
-
-                        <div className="grid gap-1.5">
-                            {topSkills.map((skill) => (
-                                <div className="py-3 border-b border-slate-200 last:border-b-0" key={skill.name}>
-                                    <div className="flex justify-between items-center gap-2.5">
-                                        <div className="flex items-center gap-2.5">
-                                            <span className="w-2 h-2 rounded-full bg-blue-600" />
-
-                                            <div>
-                                                <strong className="text-xs">{skill.name}</strong>
-                                                <div className="mt-1 text-slate-500 text-xs">{skill.level}</div>
-                                            </div>
-                                        </div>
-
-                                        <div className="text-xs font-extrabold">{skill.score}%</div>
-                                    </div>
-
-                                    <div className="h-1.5 mt-2 overflow-hidden rounded-full bg-slate-200">
-                                        <div
-                                            className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-500"
-                                            style={{ width: `${skill.score}%` }}
-                                        />
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* RIGHT SIDE */}
-                    <div className="lg:col-span-3 grid gap-5">
-
-                        {/* DNA STATUS */}
-                        <div className="min-h-36 p-6 text-white rounded-2xl bg-gradient-to-br from-blue-950 to-blue-900 shadow-xl">
-                            <div className="w-10 h-10 grid place-items-center rounded-xl bg-white/10 text-blue-200 text-lg">
-                                <i className="fa-solid fa-dna" />
-                            </div>
-
-                            <div className="mt-3.5 text-sm font-extrabold">{skillDNA.level} Practitioner</div>
-
-                            <div className="mt-1.5 text-slate-300 text-xs leading-relaxed">
-                                Your Skill DNA combines verified skills,
-                                assessment evidence and practical performance
-                                into one professional capability profile.
-                            </div>
-
-                            <span className="badge badge-green mt-12">
-                                <i className="fa-solid fa-shield-check" />
-                                {skillDNA.verificationStatus}
-                            </span>
-                        </div>
-
-                        {/* CAREER FIT */}
-                        <div className="border border-slate-200 rounded-2xl bg-white shadow-sm p-5">
-                            <div className="flex justify-between items-center gap-4 mb-5">
-                                <h2 className="m-0 text-sm font-extrabold">Career fit</h2>
-                                <span className="text-slate-500 text-xs">Target role</span>
-                            </div>
-
-                            <div className="flex items-center justify-center gap-5">
-                                <svg className="w-24 h-24 flex-shrink-0" viewBox="0 0 90 90">
-                                    <circle cx="45" cy="45" r="36" fill="none" className="stroke-slate-100" strokeWidth="9" />
-                                    <circle
-                                        cx="45"
-                                        cy="45"
-                                        r="36"
-                                        fill="none"
-                                        className="stroke-green-600"
-                                        strokeWidth="9"
-                                        strokeLinecap="round"
-                                        strokeDasharray="226"
-                                        strokeDashoffset={226 - (226 * skillDNA.careerFit) / 100}
-                                        transform="rotate(-90 45 45)"
-                                    />
-                                    <text
-                                        x="45"
-                                        y="50"
-                                        textAnchor="middle"
-                                        fontSize="17"
-                                        fontWeight="800"
-                                        className="fill-slate-900"
-                                    >
-                                        {skillDNA.careerFit}%
-                                    </text>
-                                </svg>
-
-                                <div>
-                                    <strong className="block text-sm">{skillDNA.careerRole}</strong>
-                                    <span className="block mt-1.5 text-slate-500 text-xs leading-snug">
-                                        Excellent alignment with your
-                                        verified technical capabilities.
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* STRENGTHS + GROWTH */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-18">
-
-                    {/* STRENGTHS */}
-                    <div className="border border-slate-200 rounded-2xl bg-white shadow-sm p-5">
-                        <div className="flex items-center gap-2.5 mb-4 text-xs font-extrabold">
-                            <i className="fa-solid fa-star text-amber-500" />
-                            Your strengths
-                        </div>
-
-                        <div className="grid gap-3.5">
-                            {skillDNA.strengths.map((item) => (
-                                <div className="flex justify-between items-center gap-4" key={item.name}>
-                                    <span className="text-xs">{item.name}</span>
-                                    <span className="min-w-10 text-right text-xs font-extrabold">{item.score}%</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* GROWTH */}
-                    <div className="border border-slate-200 rounded-2xl bg-white shadow-sm p-5">
-                        <div className="flex items-center gap-2.5 mb-4 text-xs font-extrabold">
-                            <i className="fa-solid fa-seedling text-green-600" />
-                            Growth areas
-                        </div>
-
-                        <div className="grid gap-3.5">
-                            {skillDNA.growthAreas.map((item) => (
-                                <div className="flex justify-between items-center gap-4" key={item.name}>
-                                    <span className="text-xs">{item.name}</span>
-                                    <span className="min-w-10 text-right text-xs font-extrabold">{item.score}%</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-
-                {/* ACTIVITY */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mt-18">
-                    <div className="border border-slate-200 rounded-2xl bg-white shadow-sm min-h-36 p-5">
-                        <div className="flex items-center gap-2 mb-4 text-xs font-extrabold">
-                            <i className="fa-solid fa-list-check text-blue-600" />
-                            Practical tasks
-                        </div>
-
-                        <div className="text-2xl font-extrabold leading-none">{skillDNA.practicalTasks}</div>
-                        <div className="mt-2 text-slate-500 text-xs">Completed successfully</div>
-                    </div>
-
-                    <div className="border border-slate-200 rounded-2xl bg-white shadow-sm min-h-36 p-5">
-                        <div className="flex items-center gap-2 mb-4 text-xs font-extrabold">
-                            <i className="fa-regular fa-clock text-blue-600" />
-                            Hands-on time
-                        </div>
-
-                        <div className="text-2xl font-extrabold leading-none">{skillDNA.handsOnTime}</div>
-                        <div className="mt-2 text-slate-500 text-xs">Practical learning and assessment time</div>
-                    </div>
-
-                    <div className="border border-slate-200 rounded-2xl bg-white shadow-sm min-h-36 p-5">
-                        <div className="flex items-center gap-2 mb-4 text-xs font-extrabold">
-                            <i className="fa-solid fa-terminal text-blue-600" />
-                            Commands executed
-                        </div>
-
-                        <div className="text-2xl font-extrabold leading-none">{skillDNA.commandsExecuted}</div>
-                        <div className="mt-2 text-slate-500 text-xs">Technical actions recorded</div>
-                    </div>
-
-                    <div className="border border-slate-200 rounded-2xl bg-white shadow-sm min-h-36 p-5">
-                        <div className="flex items-center gap-2 mb-4 text-xs font-extrabold">
-                            <i className="fa-solid fa-puzzle-piece text-blue-600" />
-                            Scenarios solved
-                        </div>
-
-                        <div className="text-2xl font-extrabold leading-none">{skillDNA.scenariosSolved}</div>
-                        <div className="mt-2 text-slate-500 text-xs">Real-world technical scenarios</div>
-                    </div>
-                </div>
-
-                {/* FOOTER */}
-                <div className="flex items-center justify-between gap-4 mt-5 pt-1">
-                    <button
-                        type="button"
-                        className="inline-flex items-center gap-2 border-0 bg-transparent text-slate-500 cursor-pointer text-xs hover:text-slate-900"
-                        onClick={() => navigate("/candidate/assessment-result")}
-                    >
-                        <i className="fa-solid fa-arrow-left" />
-                        Back to assessment result
-                    </button>
-
-                    <span className="text-slate-500 text-xs">
-                        Skill DNA values shown currently are frontend preview data
-                        and will be synchronized with the backend.
-                    </span>
-                </div>
-            </div>
-        </section>
+      <section className="min-h-screen grid place-items-center bg-slate-50 px-5">
+        <div className="text-center">
+          <i className="fa-solid fa-spinner fa-spin text-2xl text-blue-600" />
+          <p className="mt-3 text-sm font-semibold">
+            Loading your Skill DNA...
+          </p>
+        </div>
+      </section>
     );
+  }
+
+  if (error) {
+    return (
+      <section className="min-h-screen grid place-items-center bg-slate-50 px-5">
+        <div className="max-w-lg w-full rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm">
+          <i className="fa-solid fa-circle-exclamation text-2xl text-red-500" />
+          <h1 className="mt-3 text-lg font-extrabold">Skill DNA unavailable</h1>
+          <p className="mt-2 text-sm text-slate-500">{error}</p>
+          <button
+            type="button"
+            onClick={loadSkillDNA}
+            className="mt-5 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white"
+          >
+            Try again
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="min-h-screen bg-slate-50 px-5 pb-11 pt-7 sm:px-8">
+      <div className="mx-auto w-full max-w-screen-2xl">
+        <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div className="flex items-start gap-3.5">
+            <div className="grid h-12 w-12 flex-shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-500 text-white shadow-lg">
+              <i className="fa-solid fa-dna" />
+            </div>
+            <div>
+              <h1 className="m-0 text-2xl font-extrabold">Your Skill DNA</h1>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                Your skill profile based on your saved skills and completed
+                verification assessments.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            <SecondaryButton onClick={downloadReport}>
+              <i className="fa-solid fa-download" />
+              Download report
+            </SecondaryButton>
+
+            <PrimaryButton onClick={() => navigate("/candidate/jobs")}>
+              <i className="fa-solid fa-briefcase" />
+              Browse jobs
+            </PrimaryButton>
+          </div>
+        </header>
+
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="min-h-36 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex items-center gap-2 text-xs font-extrabold">
+              <i className="fa-solid fa-chart-line text-blue-600" /> Overall
+              assessment score
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="relative grid h-24 w-24 flex-shrink-0 place-items-center">
+                <svg
+                  viewBox="0 0 92 92"
+                  className="absolute inset-0 h-full w-full -rotate-90"
+                >
+                  <circle
+                    cx="46"
+                    cy="46"
+                    r="37"
+                    fill="none"
+                    className="stroke-slate-100"
+                    strokeWidth="9"
+                  />
+                  <circle
+                    cx="46"
+                    cy="46"
+                    r="37"
+                    fill="none"
+                    className="stroke-blue-600"
+                    strokeWidth="9"
+                    strokeLinecap="round"
+                    strokeDasharray="232.5"
+                    strokeDashoffset={232.5 - (232.5 * averageScore) / 100}
+                  />
+                </svg>
+                <div className="relative text-center">
+                  <div className="text-lg font-black">{averageScore}%</div>
+                  <div className="text-xs text-slate-500">Score</div>
+                </div>
+              </div>
+              <div>
+                <div className="text-sm font-extrabold">{overallLevel}</div>
+                <div className="mt-1 text-xs text-slate-500">
+                  Average score across completed assessments
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="min-h-36 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex items-center gap-2 text-xs font-extrabold">
+              <i className="fa-solid fa-shield-check text-blue-600" /> Verified
+              skills
+            </div>
+            <div className="text-2xl font-extrabold">
+              {verifiedSkills.length}
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Skills with a verified assessment result
+            </p>
+            <div className="mt-3 text-xs font-bold text-green-700">
+              {verificationRate}% verification rate
+            </div>
+          </div>
+
+          <div className="min-h-36 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex items-center gap-2 text-xs font-extrabold">
+              <i className="fa-solid fa-layer-group text-blue-600" /> Selected
+              skills
+            </div>
+            <div className="text-2xl font-extrabold">{skills.length}</div>
+            <p className="mt-2 text-xs text-slate-500">
+              Skills saved in your candidate profile
+            </p>
+            <div className="mt-3 text-xs font-bold text-slate-600">
+              {notAttemptedSkills.length} not yet assessed
+            </div>
+          </div>
+
+          <div className="min-h-36 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex items-center gap-2 text-xs font-extrabold">
+              <i className="fa-solid fa-bullseye text-blue-600" /> Assessment
+              coverage
+            </div>
+            <div className="text-2xl font-extrabold">
+              {completedSkills.length}/{skills.length}
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Selected skills with a submitted assessment
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-6 grid grid-cols-12 w-full items-start gap-5 ">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5 ">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="m-0 text-sm font-extrabold">
+                Completed assessment radar
+              </h2>
+              <span className="text-xs text-slate-500">Assessment scores</span>
+            </div>
+            {topSkills.length ? (
+              <>
+                <svg
+                  className="h-72 w-full"
+                  viewBox="0 0 360 290"
+                  role="img"
+                  aria-label="Radar chart of completed assessment scores"
+                >
+                  {[0.25, 0.5, 0.75, 1].map((scale) => {
+                    const points = topSkills
+                      .map((_, index) => {
+                        const angle =
+                          -Math.PI / 2 +
+                          (2 * Math.PI * index) / topSkills.length;
+                        return `${180 + Math.cos(angle) * 105 * scale},${145 + Math.sin(angle) * 105 * scale}`;
+                      })
+                      .join(" ");
+                    return (
+                      <polygon
+                        key={scale}
+                        points={points}
+                        fill="none"
+                        stroke="#e2e8f0"
+                        strokeWidth="1"
+                      />
+                    );
+                  })}
+                  {radarAxisPoints.map((point) => (
+                    <line
+                      key={point.name}
+                      x1="180"
+                      y1="145"
+                      x2={point.x}
+                      y2={point.y}
+                      stroke="#cbd5e1"
+                    />
+                  ))}
+                  <polygon
+                    points={radarPoints}
+                    fill="#2563eb"
+                    fillOpacity="0.16"
+                    stroke="#2563eb"
+                    strokeWidth="2.5"
+                  />
+                  {radarAxisPoints.map((point) => (
+                    <text
+                      key={`${point.name}-label`}
+                      x={point.labelX}
+                      y={point.labelY}
+                      textAnchor={
+                        point.labelX < 155
+                          ? "end"
+                          : point.labelX > 205
+                            ? "start"
+                            : "middle"
+                      }
+                      fontSize="9"
+                      fill="#334155"
+                    >
+                      {point.name.length > 15
+                        ? `${point.name.slice(0, 13)}…`
+                        : point.name}
+                    </text>
+                  ))}
+                </svg>
+                <p className="mt-1 text-xs text-slate-500">
+                  The chart uses your highest-scoring verified skills. It does
+                  not include unverified skills.
+                </p>
+              </>
+            ) : (
+              <div className="grid min-h-64 place-items-center text-center text-sm text-slate-500">
+                Complete a skill verification assessment to see your radar
+                chart.
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-4 ">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2 className="m-0 text-sm font-extrabold">
+                Completed assessment scores
+              </h2>
+              <span className="text-xs text-slate-500">
+                {verifiedSkills.length} skills
+              </span>
+            </div>
+            {topSkills.length ? (
+              <div className="grid gap-4">
+                {topSkills.map((skill) => (
+                  <div key={skill.skill_id || skill.name}>
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <div>
+                        <strong className="text-xs">{skill.name}</strong>
+                        <div className="mt-1 text-xs text-slate-500">
+                          {skill.level}
+                        </div>
+                      </div>
+                      <span className="text-xs font-extrabold">
+                        {skill.score}%
+                      </span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-500"
+                        style={{ width: `${skill.score}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="py-10 text-center text-sm text-slate-500">
+                No completed assessment scores yet.
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex items-center gap-2.5 text-xs font-extrabold">
+              <i className="fa-solid fa-star text-amber-500" /> Strong verified
+              skills
+            </div>
+            {strengths.length ? (
+              <div className="grid gap-3.5">
+                {strengths.map((skill) => (
+                  <div
+                    key={skill.skill_id || skill.name}
+                    className="flex items-center justify-between gap-4"
+                  >
+                    <span className="text-xs">{skill.name}</span>
+                    <span className="text-xs font-extrabold">
+                      {skill.score}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                No verified strengths to show yet.
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex items-center gap-2.5 text-xs font-extrabold">
+              <i className="fa-solid fa-seedling text-green-600" /> Skills to
+              work on
+            </div>
+            {growthSkills.length ? (
+              <div className="grid gap-3.5">
+                {growthSkills.map((skill) => (
+                  <div
+                    key={`${skill.name}-${skill.status}`}
+                    className="flex items-center justify-between gap-4"
+                  >
+                    <div>
+                      <span className="block text-xs">{skill.name}</span>
+                      <span className="mt-1 block text-xs text-slate-500">
+                        {skill.status}
+                      </span>
+                    </div>
+                    <span className="text-xs font-extrabold">
+                      {skill.score === null ? "—" : `${skill.score}%`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                No growth areas are currently recorded.
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-col justify-between gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:items-center">
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 border-0 bg-transparent text-xs text-slate-500 hover:text-slate-900"
+            onClick={() => navigate("/candidate/assessment-result")}
+          >
+            <i className="fa-solid fa-arrow-left" /> Back to assessment result
+          </button>
+          <span className="text-xs text-slate-500">
+            Skill scores and verification status are loaded from your candidate
+            profile API.
+          </span>
+        </div>
+      </div>
+    </section>
+  );
 };
 
 export default C8_Skill_DNA;

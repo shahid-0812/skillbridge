@@ -1,114 +1,91 @@
 const express = require("express");
 
 const {
-    listCompanyJobs,
-    createJob,
-    addJobSkill,
-    getJobSkills,
-    updateJobSkill,
-    deleteJobSkill,
-    createJobAssessment,
-    addAssessmentQuestion,
-    getAssessmentQuestions,
-    updateAssessmentQuestion,
-    deleteAssessmentQuestion,
-    publishJobAssessment,
-    publishJob,
+  listCompanyJobs,
+  createJob,
+  addJobSkill,
+  getJobSkills,
+  updateJobSkill,
+  deleteJobSkill,
+  createJobAssessment,
+  addAssessmentQuestion,
+  getAssessmentQuestions,
+  updateAssessmentQuestion,
+  deleteAssessmentQuestion,
+  publishJobAssessment,
+  publishJob,
+  generateAssessmentQuestions,
 } = require("../controllers/hrJobController");
-const {
-  generateJobDescription,
-} = require("../controllers/hrAiController");
+const { generateJobDescription } = require("../controllers/hrAiController");
 const authenticate = require("../middleware/authMiddleware");
 
-const {
-    authorizeHR,
-} = require("../middleware/hrAuthorizationMiddleware");
+const { authorizeHR } = require("../middleware/hrAuthorizationMiddleware");
 
 const router = express.Router();
 router.post(
   "/ai/job-description",
   authenticate,
   authorizeHR,
-  generateJobDescription
+  generateJobDescription,
 );
-router.get(
-    "/",
-    authenticate,
-    authorizeHR,
-    listCompanyJobs
-);
-
+router.get("/", authenticate, authorizeHR, listCompanyJobs);
 router.post(
-    "/:jobId/skills",
-    authenticate,
-    authorizeHR,
-    addJobSkill,
+  "/:jobId/assessment/:assessmentId/ai-generate",
+  authenticate,
+  authorizeHR,
+  generateAssessmentQuestions,
 );
-router.get(
-    "/:jobId/skills",
-    authenticate,
-    authorizeHR,
-    getJobSkills
-);
+router.post("/:jobId/skills", authenticate, authorizeHR, addJobSkill);
+router.get("/:jobId/skills", authenticate, authorizeHR, getJobSkills);
 router.put(
-    "/:jobId/skills/:jobSkillId",
-    authenticate,
-    authorizeHR,
-    updateJobSkill
+  "/:jobId/skills/:jobSkillId",
+  authenticate,
+  authorizeHR,
+  updateJobSkill,
 );
 router.delete(
-    "/:jobId/skills/:jobSkillId",
-    authenticate,
-    authorizeHR,
-    deleteJobSkill
+  "/:jobId/skills/:jobSkillId",
+  authenticate,
+  authorizeHR,
+  deleteJobSkill,
 );
-router.post(
-    "/",
-    authenticate,
-    authorizeHR,
-    createJob
-);
+router.post("/", authenticate, authorizeHR, createJob);
 
 router.post(
-    "/:jobId/assessment",
-    authenticate,
-    authorizeHR,
-    createJobAssessment
+  "/:jobId/assessment",
+  authenticate,
+  authorizeHR,
+  createJobAssessment,
 );
 router.post(
-    "/:jobId/assessment/:assessmentId/questions",
-    authenticate,
-    authorizeHR,
-    addAssessmentQuestion
+  "/:jobId/assessment/:assessmentId/questions",
+  authenticate,
+  authorizeHR,
+  addAssessmentQuestion,
 );
 router.get(
-    "/:jobId/assessment/:assessmentId/questions",
-    authenticate,
-    authorizeHR,
-    getAssessmentQuestions
+  "/:jobId/assessment/:assessmentId/questions",
+  authenticate,
+  authorizeHR,
+  getAssessmentQuestions,
 );
 router.put(
-    "/:jobId/assessment/:assessmentId/questions/:questionId",
-    authenticate,
-    authorizeHR,
-    updateAssessmentQuestion
+  "/:jobId/assessment/:assessmentId/questions/:questionId",
+  authenticate,
+  authorizeHR,
+  updateAssessmentQuestion,
 );
 router.delete(
-    "/:jobId/assessment/:assessmentId/questions/:questionId",
-    authenticate,
-    authorizeHR,
-    deleteAssessmentQuestion
+  "/:jobId/assessment/:assessmentId/questions/:questionId",
+  authenticate,
+  authorizeHR,
+  deleteAssessmentQuestion,
 );
 router.post(
-    "/:jobId/assessment/:assessmentId/publish",
-    authenticate,
-    authorizeHR,
-    publishJobAssessment
+  "/:jobId/assessment/:assessmentId/publish",
+  authenticate,
+  authorizeHR,
+  publishJobAssessment,
 );
-router.post(
-    "/:jobId/publish",
-    authenticate,
-    authorizeHR,
-    publishJob
-);
+router.post("/:jobId/publish", authenticate, authorizeHR, publishJob);
 module.exports = router;

@@ -1,882 +1,657 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import apiRequest from "../services/api";
 
 const C2_Candidate_Dashboard = () => {
-    const navigate = useNavigate();
+  const navigate = useNavigate();
+  const [candidate, setCandidate] = useState(null);
+  const [skills, setSkills] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-    const [candidate, setCandidate] = useState(null);
-    const [skills, setSkills] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+  useEffect(() => {
+    const loadDashboard = async () => {
+      try {
+        setLoading(true);
+        setError("");
 
-    useEffect(() => {
-        const loadDashboard = async () => {
-            try {
-                setLoading(true);
-                setError("");
+        const profileResponse = await apiRequest("/api/candidates/me");
+        setCandidate(profileResponse?.data?.candidate || null);
 
-                const profileResponse =
-                    await apiRequest("/api/candidates/me");
-
-                setCandidate(profileResponse.data.candidate);
-
-                try {
-                    const skillsResponse =
-                        await apiRequest("/api/candidates/me/skills");
-
-                    setSkills(skillsResponse.data.skills || []);
-                } catch (skillError) {
-                    console.error(
-                        "Failed to load skills:",
-                        skillError
-                    );
-
-                    setSkills([]);
-                }
-            } catch (error) {
-                console.error(
-                    "Failed to load dashboard:",
-                    error
-                );
-
-                setError(
-                    error.message ||
-                    "Unable to load your dashboard."
-                );
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        loadDashboard();
-    }, []);
-
-    /* LOGOUT */
-    const handleLogout = () => {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-        localStorage.removeItem("candidate");
-
-        sessionStorage.clear();
-
-        navigate("/");
+        try {
+          const skillsResponse = await apiRequest("/api/candidates/me/skills");
+          setSkills(
+            Array.isArray(skillsResponse?.data?.skills)
+              ? skillsResponse.data.skills
+              : [],
+          );
+        } catch (skillError) {
+          console.error("Failed to load candidate skills:", skillError);
+          setSkills([]);
+        }
+      } catch (loadError) {
+        console.error("Failed to load candidate dashboard:", loadError);
+        setError(loadError.message || "Unable to load your dashboard.");
+      } finally {
+        setLoading(false);
+      }
     };
 
-    /* LOADING */
-    if (loading) {
-        return (
-            <section className="min-h-screen bg-slate-50 px-6 py-10">
-                <div className="max-w-screen-2xl mx-auto animate-pulse">
+    loadDashboard();
+  }, []);
 
-                    <div className="h-4 w-40 rounded bg-slate-200" />
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    localStorage.removeItem("candidate");
+    sessionStorage.clear();
+    navigate("/");
+  };
 
-                    <div className="h-9 w-72 rounded-lg bg-slate-200 mt-3" />
+  const profileComplete = Boolean(
+    candidate?.first_name &&
+    candidate?.last_name &&
+    candidate?.professional_headline &&
+    candidate?.phone_number &&
+    candidate?.country &&
+    candidate?.state &&
+    candidate?.city,
+  );
 
-                    <div className="h-4 w-96 max-w-full rounded bg-slate-200 mt-3" />
+  const skillStats = useMemo(() => {
+    const completed = skills.filter(
+      (skill) =>
+        skill.verified_score !== null && skill.verified_score !== undefined,
+    );
+    const verified = skills.filter(
+      (skill) =>
+        String(skill.verification_status || "").toLowerCase() === "verified",
+    );
+    const notAttempted = skills.filter(
+      (skill) =>
+        skill.verified_score === null || skill.verified_score === undefined,
+    );
+    const completedNotPassed = completed.filter(
+      (skill) =>
+        String(skill.verification_status || "").toLowerCase() !== "verified",
+    );
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-7">
-                        <div className="h-24 rounded-xl bg-white border border-slate-200" />
-                        <div className="h-24 rounded-xl bg-white border border-slate-200" />
-                        <div className="h-24 rounded-xl bg-white border border-slate-200" />
-                    </div>
+    return {
+      completed,
+      verified,
+      notAttempted,
+      completedNotPassed,
+      total: skills.length,
+      completionRate: skills.length
+        ? Math.round((completed.length / skills.length) * 100)
+        : 0,
+      verificationRate: skills.length
+        ? Math.round((verified.length / skills.length) * 100)
+        : 0,
+    };
+  }, [skills]);
 
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-5">
-                        <div className="h-80 rounded-2xl bg-white border border-slate-200" />
-                        <div className="h-80 rounded-2xl bg-white border border-slate-200" />
-                    </div>
+  const firstName = candidate?.first_name || "Candidate";
+  const fullName =
+    [candidate?.first_name, candidate?.last_name].filter(Boolean).join(" ") ||
+    "Candidate";
+  const initials = fullName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
 
-                </div>
-            </section>
-        );
-    }
-
-    /* ERROR */
-    if (error) {
-        return (
-            <section className="min-h-screen bg-slate-50 flex items-center justify-center px-6">
-
-                <div className="w-full max-w-md bg-white border border-red-200 rounded-2xl shadow-sm p-6 text-center">
-
-                    <div className="w-12 h-12 mx-auto grid place-items-center rounded-xl bg-red-50 text-red-600">
-                        <i className="fa-solid fa-triangle-exclamation" />
-                    </div>
-
-                    <h2 className="mt-4 text-lg font-bold text-slate-900">
-                        Unable to load dashboard
-                    </h2>
-
-                    <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-                        {error}
-                    </p>
-
-                    <button
-                        type="button"
-                        onClick={() => window.location.reload()}
-                        className="mt-5 h-10 px-5 rounded-lg bg-[#4338ec] text-white text-sm font-semibold hover:bg-[#3730a3] transition cursor-pointer"
-                    >
-                        Try again
-                    </button>
-
-                </div>
-
-            </section>
-        );
-    }
-
-    const firstName =
-        candidate?.first_name || "Candidate";
-
-    /* PROFILE COMPLETION */
-
-    const profileComplete =
-        Boolean(candidate?.first_name) &&
-        Boolean(candidate?.last_name) &&
-        Boolean(candidate?.professional_headline) &&
-        Boolean(candidate?.phone_number) &&
-        Boolean(candidate?.country) &&
-        Boolean(candidate?.state) &&
-        Boolean(candidate?.city);
-
-    /* VERIFIED SKILLS */
-
-    const verifiedSkills =
-        skills.filter(
-            (skill) =>
-                skill.verification_status === "Verified"
-        );
-
-    const claimedSkills = skills.length;
-
-    const verificationProgress =
-        claimedSkills > 0
-            ? Math.round(
-                (verifiedSkills.length / claimedSkills) * 100
-            )
-            : 0;
-
+  if (loading) {
     return (
-        <section className="min-h-screen bg-slate-50 text-slate-900">
-
-            <div className="w-full max-w-screen-2xl mx-auto px-6 lg:px-8 pt-7 pb-14">
-
-                {/* =====================================================
-                    HEADER
-                ====================================================== */}
-
-                <header className="flex flex-col md:flex-row md:items-start md:justify-between gap-5 mb-7">
-
-                    <div>
-
-                        <div className="inline-flex items-center gap-2 text-[11px] font-extrabold tracking-[0.16em] text-blue-600 uppercase">
-
-                            <span className="w-2 h-2 rounded-full bg-blue-600" />
-
-                            Candidate Dashboard
-
-                        </div>
-
-                        <h1 className="mt-2 text-3xl lg:text-[34px] font-extrabold tracking-tight text-slate-950">
-
-                            Welcome back, {firstName} 👋
-
-                        </h1>
-
-                        <p className="mt-2 text-sm text-slate-500">
-
-                            Keep your profile and verified skills
-                            ready for your next opportunity.
-
-                        </p>
-
-                    </div>
-
-                    <div className="flex items-center gap-2">
-
-                        <button
-                            type="button"
-                            onClick={() =>
-                                navigate(
-                                    "/candidate-profile-setup"
-                                )
-                            }
-                            className="h-10 px-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-sm font-semibold hover:border-slate-300 hover:bg-slate-50 transition cursor-pointer"
-                        >
-
-                            <i className="fa-solid fa-user-pen" />
-
-                            Edit profile
-
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={handleLogout}
-                            className="h-10 px-4 inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white text-red-600 text-sm font-semibold hover:bg-red-50 transition cursor-pointer"
-                        >
-
-                            <i className="fa-solid fa-right-from-bracket" />
-
-                            Logout
-
-                        </button>
-
-                    </div>
-
-                </header>
-
-
-                {/* =====================================================
-                    QUICK STATUS
-                ====================================================== */}
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
-
-                    <StatusCard
-                        icon="fa-user"
-                        label="Profile"
-                        value={
-                            profileComplete
-                                ? "Complete"
-                                : "Incomplete"
-                        }
-                        detail={
-                            profileComplete
-                                ? "Your basic profile is ready"
-                                : "Complete your basic information"
-                        }
-                        complete={profileComplete}
-                    />
-
-                    <StatusCard
-                        icon="fa-code"
-                        label="Verified skills"
-                        value={verifiedSkills.length}
-                        detail={
-                            verifiedSkills.length === 0
-                                ? "No skills verified yet"
-                                : `${claimedSkills} skill${claimedSkills === 1
-                                    ? ""
-                                    : "s"
-                                } added`
-                        }
-                        complete={
-                            verifiedSkills.length > 0
-                        }
-                    />
-
-                    <StatusCard
-                        icon="fa-chart-simple"
-                        label="Verification progress"
-                        value={`${verificationProgress}%`}
-                        detail={
-                            claimedSkills === 0
-                                ? "Add skills to begin verification"
-                                : "Based on your added skills"
-                        }
-                        complete={
-                            claimedSkills > 0 &&
-                            verifiedSkills.length > 0
-                        }
-                    />
-
-                </div>
-
-
-                {/* =====================================================
-                    PROFILE + SKILLS
-                ====================================================== */}
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-
-                    {/* PROFILE */}
-
-                    <DashboardCard
-                        icon="fa-user"
-                        title="Your Profile"
-                        description="Keep your professional information complete and up to date."
-                        action={
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    navigate(
-                                        "/candidate-profile-setup"
-                                    )
-                                }
-                                className="h-10 px-4 rounded-lg bg-[#4338ec] text-white text-sm font-semibold hover:bg-[#3730a3] transition cursor-pointer"
-                            >
-                                Edit Profile
-                            </button>
-                        }
-                    >
-
-                        <div className="space-y-3">
-
-                            <DashboardItem
-                                done={
-                                    Boolean(
-                                        candidate?.first_name &&
-                                        candidate?.last_name
-                                    )
-                                }
-                                text="Basic information"
-                            />
-
-                            <DashboardItem
-                                done={Boolean(
-                                    candidate?.professional_headline
-                                )}
-                                text="Professional headline"
-                            />
-
-                            <DashboardItem
-                                done={
-                                    Boolean(
-                                        candidate?.country &&
-                                        candidate?.state &&
-                                        candidate?.city
-                                    )
-                                }
-                                text="Location"
-                            />
-
-                            <DashboardItem
-                                done={Boolean(
-                                    candidate?.phone_number
-                                )}
-                                text="Phone number"
-                            />
-
-                        </div>
-
-                        <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
-
-                            <span className="text-xs text-slate-500">
-
-                                {profileComplete
-                                    ? "Your basic profile is complete."
-                                    : "A few details still need attention."}
-
-                            </span>
-
-                            <span
-                                className={`text-xs font-bold ${profileComplete
-                                        ? "text-green-600"
-                                        : "text-amber-600"
-                                    }`}
-                            >
-
-                                {profileComplete
-                                    ? "100%"
-                                    : "In progress"}
-
-                            </span>
-
-                        </div>
-
-                    </DashboardCard>
-
-
-                    {/* SKILLS */}
-
-                    <DashboardCard
-                        icon="fa-code"
-                        title="Skills Verification"
-                        description="Verify your skills through skill-based assessments."
-                        action={
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    navigate(
-                                        "/candidate/skills"
-                                    )
-                                }
-                                className="h-10 px-4 rounded-lg bg-[#4338ec] text-white text-sm font-semibold hover:bg-[#3730a3] transition cursor-pointer"
-                            >
-
-                                {verifiedSkills.length > 0
-                                    ? "Manage skills"
-                                    : "Add skills"}
-
-                            </button>
-                        }
-                    >
-
-                        {verifiedSkills.length > 0 ? (
-
-                            <div className="space-y-2.5">
-
-                                <div className="flex items-center justify-between mb-3">
-
-                                    <span className="text-sm font-bold text-slate-800">
-                                        Verified skills
-                                    </span>
-
-                                    <span className="text-xs font-semibold text-green-600">
-                                        {verifiedSkills.length} verified
-                                    </span>
-
-                                </div>
-
-
-                                {verifiedSkills
-                                    .slice(0, 3)
-                                    .map((skill) => (
-
-                                        <div
-                                            key={skill.id}
-                                            className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3"
-                                        >
-
-                                            <div className="flex items-center gap-3 min-w-0">
-
-                                                <div className="w-8 h-8 flex-shrink-0 grid place-items-center rounded-lg bg-green-50 text-green-600">
-
-                                                    <i className="fa-solid fa-check text-xs" />
-
-                                                </div>
-
-                                                <div className="min-w-0">
-
-                                                    <div className="text-sm font-semibold text-slate-800 truncate">
-
-                                                        {skill.skill_name}
-
-                                                    </div>
-
-                                                    <div className="text-xs text-slate-500 mt-0.5">
-
-                                                        Verified skill
-
-                                                    </div>
-
-                                                </div>
-
-                                            </div>
-
-
-                                            <div className="text-right flex-shrink-0">
-
-                                                <div className="text-xs font-bold text-blue-600">
-
-                                                    {skill.verified_level}
-
-                                                </div>
-
-                                                <div className="text-xs text-slate-500 mt-0.5">
-
-                                                    {skill.verified_score}/100
-
-                                                </div>
-
-                                            </div>
-
-                                        </div>
-
-                                    ))}
-
-
-                                {verifiedSkills.length > 3 && (
-
-                                    <p className="pt-1 text-xs text-slate-500">
-
-                                        + {verifiedSkills.length - 3} more
-                                        verified{" "}
-
-                                        {verifiedSkills.length - 3 === 1
-                                            ? "skill"
-                                            : "skills"}
-
-                                    </p>
-
-                                )}
-
-                            </div>
-
-                        ) : (
-
-                            <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-5">
-
-                                <div className="flex gap-3">
-
-                                    <div className="w-9 h-9 flex-shrink-0 grid place-items-center rounded-lg bg-white text-blue-600 shadow-sm">
-
-                                        <i className="fa-solid fa-shield-halved" />
-
-                                    </div>
-
-                                    <div>
-
-                                        <h3 className="text-sm font-bold text-slate-800">
-
-                                            Start skill verification
-
-                                        </h3>
-
-                                        <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-
-                                            Add your skills and verify your
-                                            knowledge through skill-based
-                                            assessments.
-
-                                        </p>
-
-                                    </div>
-
-                                </div>
-
-                            </div>
-
-                        )}
-
-                    </DashboardCard>
-
-                </div>
-
-
-                {/* =====================================================
-                    CAREER JOURNEY
-                ====================================================== */}
-
-                <section className="mt-5 bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
-
-                    <div className="flex items-center gap-3 mb-5">
-
-                        <div className="w-10 h-10 rounded-xl bg-indigo-50 text-blue-600 grid place-items-center">
-
-                            <i className="fa-solid fa-compass" />
-
-                        </div>
-
-                        <div>
-
-                            <h2 className="text-lg font-bold">
-
-                                Your Career Journey
-
-                            </h2>
-
-                            <p className="text-xs text-slate-500 mt-1">
-
-                                Continue building your profile and
-                                verified skill record.
-
-                            </p>
-
-                        </div>
-
-                    </div>
-
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-
-                        <JourneyCard
-                            icon="fa-user"
-                            title="Profile"
-                            description="Maintain your professional information."
-                            buttonText="Edit Profile"
-                            onClick={() =>
-                                navigate(
-                                    "/candidate-profile-setup"
-                                )
-                            }
-                            active={profileComplete}
-                        />
-
-                        <JourneyCard
-                            icon="fa-code"
-                            title="Skills"
-                            description="Select and verify your technical skills."
-                            buttonText="Manage Skills"
-                            onClick={() =>
-                                navigate(
-                                    "/candidate/skills"
-                                )
-                            }
-                            active={
-                                verifiedSkills.length > 0
-                            }
-                        />
-
-                        <JourneyCard
-                            icon="fa-briefcase"
-                            title="Jobs"
-                            description="Explore opportunities that match your profile."
-                            buttonText="View Jobs"
-                            onClick={() =>
-                                navigate(
-                                    "/candidate/jobs"
-                                )
-                            }
-                            active={false}
-                        />
-
-                    </div>
-
-                </section>
-
-
-                {/* FOOTER */}
-
-                <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-slate-400">
-
-                    <span>
-                        Keep your profile and verified skills up to date.
-                    </span>
-
-                    <button
-                        type="button"
-                        onClick={() =>
-                            navigate(
-                                "/candidate/skills"
-                            )
-                        }
-                        className="text-blue-600 font-semibold hover:text-blue-700 cursor-pointer"
-                    >
-
-                        Manage verification
-
-                        <i className="fa-solid fa-arrow-right ml-2" />
-
-                    </button>
-
-                </div>
-
+      <main className="min-h-screen bg-slate-50 px-5 py-8 sm:px-8">
+        <div className="mx-auto max-w-7xl animate-pulse">
+          <div className="h-4 w-36 rounded bg-slate-200" />
+          <div className="mt-4 h-9 w-72 max-w-full rounded bg-slate-200" />
+          <div className="mt-3 h-4 w-96 max-w-full rounded bg-slate-200" />
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div
+                key={index}
+                className="h-32 rounded-2xl border border-slate-200 bg-white"
+              />
+            ))}
+          </div>
+          <div className="mt-5 grid gap-5 lg:grid-cols-2">
+            <div className="h-80 rounded-2xl border border-slate-200 bg-white" />
+            <div className="h-80 rounded-2xl border border-slate-200 bg-white" />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-slate-50 px-5">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-red-50 text-red-600">
+            <i className="fa-solid fa-triangle-exclamation" />
+          </div>
+          <h1 className="mt-4 text-lg font-bold text-slate-900">
+            Dashboard unavailable
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-slate-500">{error}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg border border-transparent bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#1E40E0]"
+          >
+            <i className="fa-solid fa-rotate-right" />
+            Try again
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-[#F6F8FC] text-slate-900">
+      <div className="mx-auto max-w-7xl px-5 pb-12 pt-7 sm:px-8 lg:px-10">
+        {/* Page header */}
+        <header className="mb-7 flex flex-col justify-between gap-5 border-b border-slate-200 pb-6 md:flex-row md:items-center">
+          <div className="flex items-center gap-4">
+            <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-lg font-bold text-white shadow-sm">
+              {initials || <i className="fa-solid fa-user" />}
             </div>
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-blue-600">
+                Candidate workspace
+              </div>
+              <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+                Welcome back, {firstName}
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">
+                Manage your professional profile, skill assessments and job
+                search.
+              </p>
+            </div>
+          </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            <BackButton onClick={() => navigate(-1)} />
+            <SecondaryButton
+              onClick={() => navigate("/candidate-profile-setup")}
+            >
+              <i className="fa-solid fa-user-pen" />
+              Edit profile
+            </SecondaryButton>
+            <PrimaryButton onClick={() => navigate("/candidate/jobs")}>
+              <i className="fa-solid fa-briefcase" />
+              Browse jobs
+            </PrimaryButton>
+          </div>
+        </header>
+
+        {/* Overview metrics */}
+        <section aria-label="Dashboard overview">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Account overview
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                A quick view of your profile and skill progress.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="text-xs font-semibold text-slate-500 transition hover:text-red-600"
+            >
+              <i className="fa-solid fa-arrow-right-from-bracket mr-1.5" />
+              Sign out
+            </button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <MetricCard
+              label="Profile status"
+              value={profileComplete ? "Complete" : "In progress"}
+              detail={
+                profileComplete
+                  ? "Your essential profile details are ready."
+                  : "Some profile details still need attention."
+              }
+              icon="fa-user-check"
+              tone={profileComplete ? "green" : "amber"}
+              progress={profileComplete ? 100 : null}
+            />
+            <MetricCard
+              label="Skills added"
+              value={skillStats.total}
+              detail="Skills saved to your candidate profile."
+              icon="fa-layer-group"
+              tone="blue"
+            />
+            <MetricCard
+              label="Assessments completed"
+              value={skillStats.completed.length}
+              detail={`${skillStats.completedNotPassed.length} completed but not passed`}
+              icon="fa-clipboard-check"
+              tone="indigo"
+              progress={skillStats.completionRate}
+            />
+            <MetricCard
+              label="Skills verified"
+              value={skillStats.verified.length}
+              detail={`${skillStats.notAttempted.length} not attempted yet`}
+              icon="fa-shield-halved"
+              tone="green"
+              progress={skillStats.verificationRate}
+            />
+          </div>
         </section>
-    );
-};
 
-
-/* ============================================================
-   DASHBOARD CARD
-============================================================ */
-
-function DashboardCard({
-    icon,
-    title,
-    description,
-    action,
-    children,
-}) {
-    return (
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
-
-            <div className="flex items-start justify-between gap-4 mb-5">
-
-                <div className="flex items-center gap-3 min-w-0">
-
-                    <div className="w-11 h-11 flex-shrink-0 rounded-xl bg-indigo-50 text-blue-600 grid place-items-center">
-
-                        <i
-                            className={`fa-solid ${icon}`}
-                        />
-
-                    </div>
-
-                    <div className="min-w-0">
-
-                        <h2 className="text-lg font-bold text-slate-900">
-
-                            {title}
-
-                        </h2>
-
-                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-
-                            {description}
-
-                        </p>
-
-                    </div>
-
-                </div>
-
-                {action}
-
-            </div>
-
-            {children}
-
-        </div>
-    );
-}
-
-
-/* ============================================================
-   STATUS CARD
-============================================================ */
-
-function StatusCard({
-    icon,
-    label,
-    value,
-    detail,
-    complete,
-}) {
-    return (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm px-4 py-4">
-
-            <div className="flex items-center justify-between gap-3">
-
-                <div className="flex items-center gap-3 min-w-0">
-
-                    <div className="w-9 h-9 flex-shrink-0 rounded-lg bg-slate-50 text-slate-600 grid place-items-center">
-
-                        <i
-                            className={`fa-solid ${icon} text-sm`}
-                        />
-
-                    </div>
-
-                    <div className="min-w-0">
-
-                        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-
-                            {label}
-
-                        </div>
-
-                        <div className="text-lg font-extrabold text-slate-900 mt-0.5">
-
-                            {value}
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-                <i
-                    className={`fa-solid ${complete
-                            ? "fa-circle-check text-green-500"
-                            : "fa-circle text-slate-200"
-                        }`}
-                />
-
-            </div>
-
-            <p className="mt-2 pl-12 text-xs text-slate-500 truncate">
-
-                {detail}
-
-            </p>
-
-        </div>
-    );
-}
-
-
-/* ============================================================
-   DASHBOARD ITEM
-============================================================ */
-
-function DashboardItem({
-    done,
-    text,
-}) {
-    return (
-        <div className="flex items-center gap-3 text-sm">
-
-            <i
-                className={`fa-solid ${done
-                        ? "fa-circle-check text-green-600"
-                        : "fa-circle text-slate-300"
-                    }`}
+        {/* Main dashboard panels */}
+        <section className="mt-6 grid gap-5 lg:grid-cols-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2">
+            <PanelHeading
+              icon="fa-id-card"
+              title="Professional profile"
+              description="Keep your information accurate and ready for employers."
             />
 
-            <span
-                className={
-                    done
-                        ? "text-slate-700"
-                        : "text-slate-400"
-                }
-            >
-                {text}
-            </span>
-
-            <span className="ml-auto text-xs font-medium">
-
-                {done ? (
-                    <span className="text-green-600">
-                        Done
-                    </span>
-                ) : (
-                    <span className="text-slate-400">
-                        Pending
-                    </span>
-                )}
-
-            </span>
-
-        </div>
-    );
-}
-
-
-/* ============================================================
-   JOURNEY CARD
-============================================================ */
-
-function JourneyCard({
-    icon,
-    title,
-    description,
-    buttonText,
-    onClick,
-    active,
-}) {
-    return (
-        <div className="group border border-slate-200 rounded-xl p-5 hover:border-indigo-200 hover:shadow-sm transition">
-
-            <div className="flex items-center justify-between gap-3">
-
-                <div className="w-10 h-10 rounded-lg bg-indigo-50 text-blue-600 grid place-items-center">
-
-                    <i
-                        className={`fa-solid ${icon}`}
-                    />
-
+            <div className="mt-6 flex items-center gap-3 rounded-xl bg-slate-50 p-4">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
+                {initials || <i className="fa-solid fa-user" />}
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold text-slate-900">
+                  {fullName}
                 </div>
-
-                {active && (
-                    <span className="text-[11px] font-semibold text-green-600 bg-green-50 border border-green-100 px-2.5 py-1 rounded-full">
-
-                        Active
-
-                    </span>
-                )}
-
+                <div className="mt-1 truncate text-xs text-slate-500">
+                  {candidate?.professional_headline ||
+                    "Add a professional headline"}
+                </div>
+              </div>
             </div>
 
-            <h3 className="mt-4 text-sm font-bold text-slate-900">
+            <div className="mt-5 space-y-4">
+              <ProfileCheck
+                label="Full name"
+                done={Boolean(candidate?.first_name && candidate?.last_name)}
+              />
+              <ProfileCheck
+                label="Professional headline"
+                done={Boolean(candidate?.professional_headline)}
+              />
+              <ProfileCheck
+                label="Contact number"
+                done={Boolean(candidate?.phone_number)}
+              />
+              <ProfileCheck
+                label="Location"
+                done={Boolean(
+                  candidate?.country && candidate?.state && candidate?.city,
+                )}
+              />
+            </div>
 
-                {title}
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+              <div>
+                <div className="text-xs font-semibold text-slate-700">
+                  {profileComplete
+                    ? "Your profile is ready"
+                    : "Complete your profile"}
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  {profileComplete
+                    ? "You have added all essential details."
+                    : "Add the missing details to strengthen your profile."}
+                </div>
+              </div>
+              <PrimaryButton
+                onClick={() => navigate("/candidate-profile-setup")}
+              >
+                Update profile
+                <i className="fa-solid fa-arrow-right" />
+              </PrimaryButton>
+            </div>
+          </div>
 
-            </h3>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-3">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+              <PanelHeading
+                icon="fa-code"
+                title="Skill verification"
+                description="Track submitted assessments and verified skills."
+              />
+              <SecondaryButton onClick={() => navigate("/candidate/skills")}>
+                Manage skills
+                <i className="fa-solid fa-arrow-up-right-from-square" />
+              </SecondaryButton>
+            </div>
 
-            <p className="text-xs text-slate-500 mt-2 min-h-[40px] leading-relaxed">
+            <div className="mt-6 grid gap-3 sm:grid-cols-3">
+              <MiniStat label="Added" value={skillStats.total} />
+              <MiniStat label="Completed" value={skillStats.completed.length} />
+              <MiniStat label="Verified" value={skillStats.verified.length} />
+            </div>
 
-                {description}
+            {skills.length > 0 ? (
+              <div className="mt-5 divide-y divide-slate-100">
+                {skills.slice(0, 5).map((skill) => {
+                  const hasScore =
+                    skill.verified_score !== null &&
+                    skill.verified_score !== undefined;
+                  const isVerified =
+                    String(skill.verification_status || "").toLowerCase() ===
+                    "verified";
+                  const score = hasScore
+                    ? Math.max(
+                        0,
+                        Math.min(100, Number(skill.verified_score) || 0),
+                      )
+                    : null;
 
-            </p>
+                  return (
+                    <div
+                      key={skill.id || skill.skill_id}
+                      className="flex flex-col gap-2 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-slate-800">
+                          {skill.skill_name || "Unnamed skill"}
+                        </div>
+                        <div className="mt-1 text-xs text-slate-500">
+                          {isVerified
+                            ? `Verified${skill.verified_level ? ` · ${skill.verified_level}` : ""}`
+                            : hasScore
+                              ? "Assessment completed — not passed. 70% is required to verify this skill."
+                              : "Not attempted — complete the assessment to receive a score."}
+                        </div>
+                      </div>
 
-            <button
-                type="button"
-                onClick={onClick}
-                className="mt-4 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
-            >
+                      <div className="flex shrink-0 items-center gap-3">
+                        {score !== null && (
+                          <span className="text-sm font-bold tabular-nums text-slate-800">
+                            {score}%
+                          </span>
+                        )}
+                        <StatusPill
+                          label={
+                            isVerified
+                              ? "Verified"
+                              : hasScore
+                                ? "Completed"
+                                : "Not attempted"
+                          }
+                          tone={
+                            isVerified ? "green" : hasScore ? "amber" : "slate"
+                          }
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+                {skills.length > 5 && (
+                  <div className="pt-3 text-xs text-slate-500">
+                    Showing 5 of {skills.length} skills.
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="mt-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-5 py-8 text-center">
+                <div className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-blue-50 text-blue-600">
+                  <i className="fa-solid fa-code" />
+                </div>
+                <h3 className="mt-3 text-sm font-bold text-slate-800">
+                  No skills added yet
+                </h3>
+                <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-slate-500">
+                  Add your technical skills and complete assessments to build
+                  your verified skill profile.
+                </p>
+                <div className="mt-4 flex justify-center">
+                  <PrimaryButton onClick={() => navigate("/candidate/skills")}>
+                    Add skills
+                    <i className="fa-solid fa-arrow-right" />
+                  </PrimaryButton>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
 
-                {buttonText}
+        {/* Next steps */}
+        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+            <PanelHeading
+              icon="fa-route"
+              title="Your next steps"
+              description="Continue improving your candidate profile and exploring opportunities."
+            />
+            <span className="text-xs text-slate-400">Candidate workspace</span>
+          </div>
 
-                <i className="fa-solid fa-arrow-right ml-2" />
+          <div className="mt-5 grid gap-4 md:grid-cols-3">
+            <JourneyCard
+              number="01"
+              title="Complete your profile"
+              description="Add your professional headline, contact details and location."
+              action="Edit profile"
+              onClick={() => navigate("/candidate-profile-setup")}
+              complete={profileComplete}
+            />
+            <JourneyCard
+              number="02"
+              title="Build your skill record"
+              description="Add skills, submit assessments and work towards verified status."
+              action="Manage skills"
+              onClick={() => navigate("/candidate/skills")}
+              complete={skillStats.verified.length > 0}
+            />
+            <JourneyCard
+              number="03"
+              title="Explore opportunities"
+              description="Browse available roles and find opportunities that match your skills."
+              action="Browse jobs"
+              onClick={() => navigate("/candidate/jobs")}
+              complete={false}
+            />
+          </div>
+        </section>
 
-            </button>
+        <footer className="mt-6 flex flex-col justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-slate-400 sm:flex-row sm:items-center">
+          <span>
+            Keep your professional profile and skill record up to date.
+          </span>
+          <span>SkillBridge candidate portal</span>
+        </footer>
+      </div>
+    </main>
+  );
+};
 
+/* Button styles follow the three supplied button components.
+   Kept local to this page so no project import paths need to change. */
+function PrimaryButton({
+  children,
+  onClick,
+  type = "button",
+  disabled = false,
+}) {
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-transparent bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition ${
+        disabled
+          ? "cursor-not-allowed opacity-50"
+          : "cursor-pointer hover:bg-[#1E40E0]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function SecondaryButton({ children, onClick, type = "button" }) {
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-xs font-semibold text-gray-700 shadow-sm transition hover:border-gray-400 hover:bg-gray-50"
+    >
+      {children}
+    </button>
+  );
+}
+
+function BackButton({ onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-transparent bg-white px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:text-[#334155]"
+    >
+      <i className="fa-solid fa-arrow-left" />
+      Back
+    </button>
+  );
+}
+
+function PanelHeading({ icon, title, description }) {
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-blue-600">
+        <i className={`fa-solid ${icon}`} />
+      </div>
+      <div className="min-w-0">
+        <h2 className="text-sm font-bold text-slate-900">{title}</h2>
+        <p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>
+      </div>
+    </div>
+  );
+}
+
+function MetricCard({ label, value, detail, icon, tone, progress }) {
+  const tones = {
+    green: "bg-emerald-50 text-emerald-700",
+    amber: "bg-amber-50 text-amber-700",
+    blue: "bg-blue-50 text-blue-700",
+    indigo: "bg-indigo-50 text-indigo-700",
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="text-xs font-semibold text-slate-500">{label}</div>
+          <div className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950">
+            {value}
+          </div>
         </div>
-    );
+        <div
+          className={`grid h-10 w-10 place-items-center rounded-xl ${tones[tone] || tones.blue}`}
+        >
+          <i className={`fa-solid ${icon}`} />
+        </div>
+      </div>
+      <p className="mt-2 min-h-8 text-xs leading-5 text-slate-500">{detail}</p>
+      {progress !== null && progress !== undefined && (
+        <div className="mt-3">
+          <div className="mb-1.5 flex justify-between text-[10px] font-semibold text-slate-400">
+            <span>Progress</span>
+            <span>{progress}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full rounded-full bg-blue-500 transition-all"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProfileCheck({ label, done }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-2.5">
+        <i
+          className={`fa-solid ${done ? "fa-circle-check text-emerald-600" : "fa-circle text-slate-300"} text-sm`}
+        />
+        <span className="text-xs font-medium text-slate-700">{label}</span>
+      </div>
+      <span
+        className={`text-[11px] font-semibold ${done ? "text-emerald-700" : "text-slate-400"}`}
+      >
+        {done ? "Added" : "Missing"}
+      </span>
+    </div>
+  );
+}
+
+function MiniStat({ label, value }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+      <div className="text-xl font-extrabold text-slate-900">{value}</div>
+      <div className="mt-1 text-xs text-slate-500">{label}</div>
+    </div>
+  );
+}
+
+function StatusPill({ label, tone }) {
+  const tones = {
+    green: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    amber: "border-amber-200 bg-amber-50 text-amber-700",
+    slate: "border-slate-200 bg-slate-50 text-slate-600",
+  };
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-bold ${tones[tone] || tones.slate}`}
+    >
+      {label}
+    </span>
+  );
+}
+
+function JourneyCard({
+  number,
+  title,
+  description,
+  action,
+  onClick,
+  complete,
+}) {
+  return (
+    <div className="rounded-xl border border-slate-200 p-4 transition hover:border-blue-200 hover:shadow-sm">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-extrabold tracking-wider text-blue-600">
+          {number}
+        </span>
+        {complete && (
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-700">
+            <i className="fa-solid fa-check" />
+            Completed
+          </span>
+        )}
+      </div>
+      <h3 className="mt-3 text-sm font-bold text-slate-900">{title}</h3>
+      <p className="mt-1.5 min-h-10 text-xs leading-5 text-slate-500">
+        {description}
+      </p>
+      <button
+        type="button"
+        onClick={onClick}
+        className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-blue-600 transition hover:text-blue-800"
+      >
+        {action}
+        <i className="fa-solid fa-arrow-right" />
+      </button>
+    </div>
+  );
 }
 
 export default C2_Candidate_Dashboard;

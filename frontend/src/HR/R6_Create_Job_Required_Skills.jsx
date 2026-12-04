@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import apiRequest from "../services/api";
 
-const LEVELS = ["Basic", "Intermediate", "Advanced"];
+const LEVELS = ["Beginner", "Intermediate", "Advanced"];
 
 export default function R6_Create_Job_Required_Skills() {
   const navigate = useNavigate();
